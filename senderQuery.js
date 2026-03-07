@@ -1,9 +1,11 @@
 const SENDER_QUERY_CUTOFF_HOUR = 0; // 12 AM (midnight)
 const SENDER_QUERY_OUTPUT_SHEET_PREFIX = ''; // empty => tab name is yyyy-MM-dd
 const SENDER_QUERY_STATUS_COLLECTED = 'collected';
+const SENDER_QUERY_STATUS_CLEANED = 'cleaned';
 const SENDER_QUERY_STATUS_FAILED = 'failed';
-const SENDER_QUERY_RAW_CONTENT_CELL_LIMIT = 50000;
+const SENDER_QUERY_CONTENT_CELL_LIMIT = 50000;
 const SENDER_QUERY_RAW_CONTENT_FOLDER = 'ai-pm-podcast-raw-content';
+const SENDER_QUERY_CLEAN_CONTENT_FOLDER = 'ai-pm-podcast-clean-content';
 const SENDER_QUERY_HEADERS = [
   'message_id',
   'received_at',
@@ -19,7 +21,7 @@ const SENDER_QUERY_HEADERS = [
 
 function collectNewslettersBySendersDaily() {
   if (!Array.isArray(NEWSLETTER_SENDERS) || NEWSLETTER_SENDERS.length === 0) {
-    throw new Error('NEWSLETTER_SENDERS is missing or empty. Add Senders.js with sender addresses.');
+    throw new Error('NEWSLETTER_SENDERS is missing or empty. Add newsletterSenders.js with sender addresses.');
   }
 
   const now = new Date();
@@ -71,18 +73,22 @@ function collectNewslettersBySendersDaily() {
 
           const updatedAt = new Date();
           try {
-            const content = getSenderMessageContent_(msg);
+            const rawContent = getSenderMessageRawContent_(msg);
+            const cleanContent = cleanEmailText(rawContent);
+            const rawStorage = getCellSafeContent_(id, rawContent, 'raw');
+            const cleanStorage = getCellSafeContent_(id, cleanContent, 'clean');
+
             rows.push([
               id,
               receivedAt,
               msg.getFrom(),
               msg.getSubject(),
-              content.rawContent,
-              '',
-              SENDER_QUERY_STATUS_COLLECTED,
+              rawStorage.cellValue,
+              cleanStorage.cellValue,
+              SENDER_QUERY_STATUS_CLEANED,
               '',
               updatedAt,
-              content.sourceRef
+              mergeSourceRefs_(rawStorage.sourceRef, cleanStorage.sourceRef)
             ]);
           } catch (e) {
             failedMessages += 1;
@@ -124,21 +130,32 @@ function chunkSenders_(senders, chunkSize) {
   return chunks;
 }
 
-function getSenderMessageContent_(msg) {
+function getSenderMessageRawContent_(msg) {
   try {
-    const rawContent = msg.getPlainBody() || '';
-    if (rawContent.length <= SENDER_QUERY_RAW_CONTENT_CELL_LIMIT) {
-      return { rawContent, sourceRef: '' };
-    }
-
-    const sourceRef = saveOversizedRawContent_(msg.getId(), rawContent);
-    return {
-      rawContent: `[stored_in_source_ref:${sourceRef}]`,
-      sourceRef
-    };
+    return msg.getPlainBody() || '';
   } catch (e) {
     throw new Error(`Failed to read raw_content for message ${msg.getId()}: ${e}`);
   }
+}
+
+function getCellSafeContent_(messageId, content, contentKind) {
+  const normalized = content || '';
+  if (normalized.length <= SENDER_QUERY_CONTENT_CELL_LIMIT) {
+    return { cellValue: normalized, sourceRef: '' };
+  }
+
+  const sourceRef = saveOversizedContent_(messageId, normalized, contentKind);
+  return {
+    cellValue: `[stored_${contentKind}_in_source_ref:${sourceRef}]`,
+    sourceRef
+  };
+}
+
+function mergeSourceRefs_(rawRef, cleanRef) {
+  if (!rawRef && !cleanRef) return '';
+  if (rawRef && cleanRef) return `raw=${rawRef};clean=${cleanRef}`;
+  if (rawRef) return `raw=${rawRef}`;
+  return `clean=${cleanRef}`;
 }
 
 function getOrCreateSenderSheet_(sheetName) {
@@ -162,24 +179,27 @@ function ensureSenderSheetHeaders_(sheet) {
   sheet.getRange(1, 1, 1, SENDER_QUERY_HEADERS.length).setValues([SENDER_QUERY_HEADERS]);
 }
 
-function saveOversizedRawContent_(messageId, rawContent) {
-  const folder = getOrCreateRawContentFolder_();
-  const fileName = `${messageId}.txt`;
+function saveOversizedContent_(messageId, content, contentKind) {
+  const folder = getOrCreateContentFolder_(contentKind);
+  const fileName = `${contentKind}_${messageId}.txt`;
   const existing = folder.getFilesByName(fileName);
   if (existing.hasNext()) {
     return existing.next().getUrl();
   }
 
-  const file = folder.createFile(fileName, rawContent, MimeType.PLAIN_TEXT);
+  const file = folder.createFile(fileName, content, MimeType.PLAIN_TEXT);
   return file.getUrl();
 }
 
-function getOrCreateRawContentFolder_() {
-  const existing = DriveApp.getFoldersByName(SENDER_QUERY_RAW_CONTENT_FOLDER);
+function getOrCreateContentFolder_(contentKind) {
+  const folderName = contentKind === 'clean'
+    ? SENDER_QUERY_CLEAN_CONTENT_FOLDER
+    : SENDER_QUERY_RAW_CONTENT_FOLDER;
+  const existing = DriveApp.getFoldersByName(folderName);
   if (existing.hasNext()) {
     return existing.next();
   }
-  return DriveApp.createFolder(SENDER_QUERY_RAW_CONTENT_FOLDER);
+  return DriveApp.createFolder(folderName);
 }
 
 function getExistingSenderMessageIds_(sheet) {
