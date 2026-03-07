@@ -72,10 +72,32 @@ function collectNewslettersBySendersDaily() {
           }
 
           const updatedAt = new Date();
+          let rawContent = '';
+          let rawStorage = { cellValue: '', sourceRef: '' };
+
           try {
-            const rawContent = getSenderMessageRawContent_(msg);
+            rawContent = getSenderMessageRawContent_(msg);
+            rawStorage = getCellSafeContent_(id, rawContent, 'raw');
+          } catch (e) {
+            failedMessages += 1;
+            rows.push([
+              id,
+              receivedAt,
+              msg.getFrom(),
+              msg.getSubject(),
+              '',
+              '',
+              SENDER_QUERY_STATUS_FAILED,
+              String(e),
+              updatedAt,
+              ''
+            ]);
+            existingIds.add(id);
+            return;
+          }
+
+          try {
             const cleanContent = cleanEmailText(rawContent);
-            const rawStorage = getCellSafeContent_(id, rawContent, 'raw');
             const cleanStorage = getCellSafeContent_(id, cleanContent, 'clean');
 
             rows.push([
@@ -97,12 +119,12 @@ function collectNewslettersBySendersDaily() {
               receivedAt,
               msg.getFrom(),
               msg.getSubject(),
-              '',
+              rawStorage.cellValue,
               '',
               SENDER_QUERY_STATUS_FAILED,
               String(e),
               updatedAt,
-              ''
+              mergeSourceRefs_(rawStorage.sourceRef, '')
             ]);
           }
           existingIds.add(id);
