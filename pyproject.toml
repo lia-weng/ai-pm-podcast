@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "briefing-worker"
+version = "0.1.0"
+description = "Daily newsletter briefing worker"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "langgraph",
+  "langchain",
+  "langchain-openai",
+  "pydantic>=2.7",
+  "google-api-python-client",
+  "gspread",
+  "tzdata",
+]
+
+[project.scripts]
+briefing_worker = "briefing_worker.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["briefing_worker*"]

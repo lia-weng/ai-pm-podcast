@@ -1,0 +1,7 @@
+langgraph
+langchain
+langchain-openai
+pydantic>=2.7
+google-api-python-client
+gspread
+tzdata
