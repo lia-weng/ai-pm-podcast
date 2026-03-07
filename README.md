@@ -5,10 +5,10 @@ Python worker for the daily AI newsletter briefing pipeline.
 ## Repository Layout
 
 - `briefing_worker/`: Python worker package and CLI entrypoint.
+- `apps_script/`: Google Apps Script ingestion and cleanup code.
 - `docs/plan.md`: implementation plan and epics.
 - `pyproject.toml`: package metadata and console script config.
 - `requirements.txt`: base dependency list.
-- `senderQuery.js`, `emailCleanup.js`, `newsletterSenders.js`, `appsscript.json`: Google Apps Script ingestion and cleanup layer.
 
 ## Run From Repo Root
 
